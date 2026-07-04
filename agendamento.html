@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Agendamento Oficina</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    body {
+      font-family: 'Montserrat', Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: url('./download.jpg') no-repeat center center fixed;
+      background-size: cover;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    .container {
+      background: rgba(255,255,255,0.95);
+      padding: 30px;
+      border-radius: 15px;
+      max-width: 400px;
+      width: 100%;
+      box-shadow: 0 8px 16px rgba(0,0,0,0.3);
+    }
+    h1 {
+      text-align: center;
+      color: #ff6f00;
+    }
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 15px;
+    }
+    input, textarea, button {
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid #ccc;
+      font-size: 16px;
+    }
+    textarea {
+      resize: vertical;
+      min-height: 80px;
+    }
+    button {
+      background: #ff6f00;
+      color: #fff;
+      border: none;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #e65c00;
+    }
+    #mensagem {
+      display: none;
+      text-align: center;
+      font-weight: bold;
+      padding: 10px;
+      border-radius: 6px;
+      margin-top: 10px;
+    }
+    .sucesso { background: #d4edda; color: #155724; }
+    .erro { background: #f8d7da; color: #721c24; }
+  </style>
+</head>
+
+<body>
+<div class="container">
+  <h1><i class="fas fa-wrench"></i> Agendamento Oficina</h1>
+
+  <form id="form-agendamento">
+    <input type="text" id="nome" placeholder="Nome" required>
+    <input type="text" id="telefone" placeholder="Telefone" required>
+    <input type="text" id="car_model" placeholder="Modelo do carro" required>
+    <input type="text" id="plate" placeholder="Placa do carro" required>
+
+    <!-- ✅ ADIÇÃO -->
+    <textarea id="problem" placeholder="Descreva o problema do veículo (opcional)"></textarea>
+
+    <input type="date" id="data" required>
+    <input type="time" id="hora" required min="08:00" max="18:00">
+    <button type="submit">Confirmar Agendamento</button>
+  </form>
+
+  <div id="mensagem"></div>
+</div>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+
+const supabase = createClient(
+  'https://sfejndvnirnhwhphwaqv.supabase.co',
+  'sb_publishable_710VNoUWyRTQznemw20VJg_GNkwo163'
+);
+
+const form = document.getElementById('form-agendamento');
+const mensagem = document.getElementById('mensagem');
+
+function mostrarMensagem(texto, tipo) {
+  mensagem.textContent = texto;
+  mensagem.className = tipo;
+  mensagem.style.display = 'block';
+  setTimeout(() => mensagem.style.display = 'none', 4000);
+}
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+
+  const nome = document.getElementById('nome').value;
+  const telefone = document.getElementById('telefone').value;
+  const car_model = document.getElementById('car_model').value;
+  const plate = document.getElementById('plate').value;
+  const problem = document.getElementById('problem').value;
+  const data = document.getElementById('data').value;
+  const hora = document.getElementById('hora').value;
+
+  const platePadronizada = plate.toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+  const { data: existe } = await supabase
+    .from('agendamentos')
+    .select('id')
+    .eq('date', data)
+    .eq('time', hora);
+
+  if (existe.length > 0) {
+    mostrarMensagem('Horário já ocupado.', 'erro');
+    return;
+  }
+
+  const { data: placaExiste } = await supabase
+    .from('agendamentos')
+    .select('id')
+    .eq('date', data)
+    .eq('plate', platePadronizada);
+
+  if (placaExiste.length > 0) {
+    mostrarMensagem('Esta placa já tem agendamento nesse dia.', 'erro');
+    return;
+  }
+
+  const { error } = await supabase.from('agendamentos').insert([{
+    name: nome,
+    phone: telefone,
+    car_model: car_model,
+    plate: platePadronizada,
+    problem: problem || null,   // ✅ ADIÇÃO
+    date: data,
+    time: hora,
+    status: 'aberto'
+  }]);
+
+  if (error) {
+    mostrarMensagem('Erro ao agendar', 'erro');
+  } else {
+    mostrarMensagem('Agendamento realizado com sucesso!', 'sucesso');
+    form.reset();
+  }
+});
+</script>
+<div style="
+  position: fixed;
+  bottom: 5px;
+  right: 10px;        /* move pro canto direito */
+  font-size: 12px;
+  color: #fff;
+  text-shadow: 1px 1px 2px rgba(0,0,0,0.7);
+  background: transparent;  /* remove fundo semitransparente */
+  padding: 0;
+  pointer-events: none;
+  z-index: 9999;
+  font-family: Arial, sans-serif;
+">
+  Desenvolvido por aNd_xD
+</div>
+
+</body>
+</html>

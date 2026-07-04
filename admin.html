@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Dashboard Admin - Oficina</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      background: url('./download.jpg') no-repeat center center fixed;
+      background-size: cover;
+      color: #333;
+    }
+
+    .overlay {
+      background: rgba(255,255,255,0.95);
+      min-height: 100vh;
+      padding: 20px;
+      position: relative;
+      z-index: 1;
+    }
+
+    h1 {
+      text-align: center;
+      color: #ff6f00;
+      margin-bottom: 10px;
+    }
+
+    .contador {
+      text-align: center;
+      margin-bottom: 15px;
+      font-weight: bold;
+      color: #ff6f00;
+      font-size: 18px;
+    }
+
+    .busca {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+
+    .busca input {
+      padding: 8px;
+      width: 220px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+    }
+
+    th, td {
+      border: 1px solid #ccc;
+      padding: 10px;
+      text-align: center;
+    }
+
+    th {
+      background: #ff6f00;
+      color: #fff;
+    }
+
+    .recorrente {
+      background-color: #fff3cd;
+      font-weight: bold;
+    }
+
+    button {
+      background: #ff6f00;
+      color: #fff;
+      border: none;
+      padding: 6px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      margin: 2px;
+      transition: 0.3s;
+      position: relative;
+      z-index: 9999;
+      pointer-events: auto;
+    }
+
+    button:hover {
+      background: #e65c00;
+    }
+
+    .top-actions {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 15px;
+    }
+
+    #modal {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.6);
+      z-index: 1000;
+    }
+
+    #modal-box {
+      background: #fff;
+      padding: 25px;
+      max-width: 420px;
+      margin: 15% auto;
+      border-radius: 12px;
+      text-align: center;
+    }
+
+    #modal-box h2 {
+      color:#ff6f00;
+      margin-bottom: 10px;
+    }
+
+    #modal-box p {
+      color: #333;
+      margin-bottom: 20px;
+    }
+
+    #mensagemBackup {
+      display: none;
+      text-align: center;
+      background-color: #d4edda;
+      color: #155724;
+      font-weight: bold;
+      padding: 10px;
+      border-radius: 6px;
+      margin-bottom: 15px;
+    }
+  </style>
+</head>
+
+<body>
+<div class="overlay">
+  <h1>Dashboard Admin - Oficina</h1>
+
+  <div id="mensagemBackup">✅ Dia encerrado com sucesso e backup salvo!</div>
+
+  <div class="contador">
+    Total: <span id="total">0</span> |
+    Abertos: <span id="abertos">0</span> |
+    Concluídos: <span id="concluidos">0</span> |
+    Cancelados: <span id="cancelados">0</span>
+  </div>
+
+  <div class="busca">
+    <input type="text" id="buscarPlaca" placeholder="Buscar por placa">
+  </div>
+
+  <div class="top-actions">
+    <button id="backup-btn"><i class="fas fa-archive"></i> Encerrar dia</button>
+    <button id="logout-btn"><i class="fas fa-sign-out-alt"></i> Logout</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Nome</th>
+        <th>Telefone</th>
+        <th>Modelo</th>
+        <th>Placa</th>
+        <th>Visitas</th>
+        <th>Data</th>
+        <th>Hora</th>
+        <th>Problema</th> <!-- NOVA COLUNA -->
+        <th>Status</th>
+        <th>Ações</th>
+      </tr>
+    </thead>
+    <tbody id="tabela"></tbody>
+  </table>
+</div>
+
+<!-- Modal Backup -->
+<div id="modal">
+  <div id="modal-box">
+    <h2>Encerrar o dia?</h2>
+    <p>
+      💾 Um backup será salvo automaticamente<br>
+      ✔ Serviços concluídos e cancelados serão removidos
+    </p>
+    <button id="confirmar">Confirmar</button>
+    <button onclick="fecharModal()">Cancelar</button>
+  </div>
+</div>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+
+const supabase = createClient(
+  'https://sfejndvnirnhwhphwaqv.supabase.co',
+  'sb_publishable_710VNoUWyRTQznemw20VJg_GNkwo163'
+);
+
+const { data: { user } } = await supabase.auth.getUser();
+if (!user) window.location.href = 'login.html';
+
+const tabela = document.getElementById('tabela');
+const mensagemBackup = document.getElementById('mensagemBackup');
+const buscarPlaca = document.getElementById('buscarPlaca');
+
+const totalEl = document.getElementById('total');
+const abertosEl = document.getElementById('abertos');
+const concluidosEl = document.getElementById('concluidos');
+const canceladosEl = document.getElementById('cancelados');
+
+let todos = [];
+
+async function carregar() {
+  const { data } = await supabase.from('agendamentos').select('*').order('date');
+  todos = data || [];
+  renderizar();
+}
+
+function renderizar() {
+  tabela.innerHTML = '';
+
+  let totalCount = 0;
+  let abertosCount = 0;
+  let concluidosCount = 0;
+  let canceladosCount = 0;
+
+  const filtro = buscarPlaca.value.toLowerCase();
+
+  todos.forEach(item => {
+    if (filtro && !item.plate.toLowerCase().includes(filtro)) return;
+
+    totalCount++;
+    if (item.status === 'aberto') abertosCount++;
+    if (item.status === 'concluido') concluidosCount++;
+    if (item.status === 'cancelado') canceladosCount++;
+
+    const visitas = todos.filter(a => a.plate === item.plate).length;
+    const tr = document.createElement('tr');
+    if (visitas > 1) tr.classList.add('recorrente');
+
+    tr.innerHTML = `
+      <td>${item.name}</td>
+      <td>${item.phone}</td>
+      <td>${item.car_model}</td>
+      <td>${item.plate}</td>
+      <td>${visitas}</td>
+      <td>${item.date}</td>
+      <td>${item.time}</td>
+      <td>${item.problem || '-'}</td> <!-- NOVA COLUNA -->
+      <td>${item.status}</td>
+      <td>
+        ${item.status === 'aberto'
+          ? `<button onclick="concluir(${item.id})">✔ Concluir</button>
+             <button onclick="cancelar(${item.id})">✖ Cancelar</button>`
+          : (item.status === 'cancelado' ? '<span>Cancelado</span>' : '<span>-</span>')}
+      </td>
+    `;
+    tabela.appendChild(tr);
+  });
+
+  totalEl.textContent = totalCount;
+  abertosEl.textContent = abertosCount;
+  concluidosEl.textContent = concluidosCount;
+  canceladosEl.textContent = canceladosCount;
+}
+
+buscarPlaca.addEventListener('input', renderizar);
+
+window.concluir = async (id) => {
+  await supabase.from('agendamentos').update({ status: 'concluido' }).eq('id', id);
+  carregar();
+};
+
+window.cancelar = async (id) => {
+  await supabase.from('agendamentos').update({ status: 'cancelado' }).eq('id', id);
+  carregar();
+};
+
+const modal = document.getElementById('modal');
+document.getElementById('backup-btn').onclick = () => modal.style.display = 'block';
+window.fecharModal = () => modal.style.display = 'none';
+
+document.getElementById('confirmar').onclick = async () => {
+  modal.style.display = 'none';
+
+  const blob = new Blob([JSON.stringify(todos, null, 2)], { type: 'application/json' });
+  const fileName = `backup_${new Date().toISOString().replace(/:/g,'-')}.json`;
+
+  await supabase.storage.from('backups').upload(fileName, blob, { upsert: true });
+  await supabase.from('agendamentos').delete().or('status.eq.concluido,status.eq.cancelado');
+
+  mensagemBackup.style.display = 'block';
+  setTimeout(() => mensagemBackup.style.display = 'none', 5000);
+
+  carregar();
+};
+
+document.getElementById('logout-btn').onclick = async () => {
+  await supabase.auth.signOut();
+  window.location.href = 'login.html';
+};
+
+carregar();
+</script>
+<div style="
+  position: fixed;
+  bottom: 5px;
+  right: 10px;           /* canto direito */
+  font-size: 12px;
+  color: rgba(50,50,50,0.85); /* letra mais escura e discreta */
+  text-shadow: none;      /* remove sombra */
+  background: transparent; /* remove linha/fundo */
+  padding: 0;
+  pointer-events: none;
+  z-index: 9999;
+  font-family: Arial, sans-serif;
+">
+  Desenvolvido por aNd_xD
+</div>
+
+</body>
+</html>
